@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TenderCheck AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  .drop-zone { border: 2px dashed #94a3b8; transition: all .2s; }
+  .drop-zone.over { border-color: #2563eb; background: #eff6ff; }
+  .drop-zone.has-file { border-color: #16a34a; background: #f0fdf4; }
+  .spin { animation: spin 1s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .fade-in { animation: fadein .3s ease; }
+  @keyframes fadein { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  #bar-inner { transition: width .5s ease; }
+  
+  /* Highlighter pulse and glow styles */
+  .doc-highlight {
+    background-color: #fef08a !important; /* Tailwind yellow-200 */
+    border-bottom: 2px solid #eab308; /* Tailwind yellow-500 */
+    padding-left: 2px;
+    padding-right: 2px;
+    border-radius: 4px;
+    transition: all 0.5s ease;
+  }
+  
+  /* Markdown styling custom overrides for premium look */
+  .prose h1 { font-size: 1.5rem; font-weight: 800; color: #1e3a8a; margin-top: 1.5rem; margin-bottom: 0.5rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.25rem; }
+  .prose h2 { font-size: 1.25rem; font-weight: 700; color: #1e293b; margin-top: 1.25rem; margin-bottom: 0.5rem; }
+  .prose h3 { font-size: 1.1rem; font-weight: 600; color: #334155; margin-top: 1rem; margin-bottom: 0.25rem; }
+  .prose p { margin-bottom: 0.75rem; text-align: justify; }
+  .prose ul, .prose ol { padding-left: 1.25rem; margin-bottom: 0.75rem; }
+  .prose li { margin-bottom: 0.25rem; }
+  .prose table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0; font-size: 0.85rem; }
+  .prose th { background-color: #f1f5f9; padding: 6px 10px; text-align: left; font-weight: 600; color: #334155; border: 1px solid #e2e8f0; }
+  .prose td { padding: 6px 10px; border: 1px solid #e2e8f0; background: #fff; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<!-- ═══════════════ UPLOAD SCREEN ═══════════════ -->
+<div id="screen-upload">
+  <header class="bg-gradient-to-r from-blue-900 to-blue-600 text-white px-8 py-6 shadow flex justify-between items-center flex-wrap gap-3">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">TenderCheck AI</h1>
+      <p class="text-blue-200 text-sm mt-1">Upload a company profile &amp; tender document — get a section-wise compliance checklist instantly.</p>
+    </div>
+    <button onclick="showScreen('discover')"
+      class="bg-white/10 hover:bg-white/20 border border-white/30 text-white font-semibold px-4 py-2 rounded-xl text-sm transition flex items-center gap-2">
+      🔍 Discover Tenders
+    </button>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-6 py-10">
+
+    <!-- Model info pill -->
+    <div id="model-pill" class="mb-6 flex items-center gap-2 text-xs bg-blue-50 border border-blue-200 rounded-full px-4 py-1.5 w-fit text-blue-700 font-medium">
+      <span class="spin">⚙</span> Loading model info…
+    </div>
+
+    <!-- Company doc upload -->
+    <div class="mb-6">
+      <label class="block text-sm font-semibold text-slate-700 mb-2">Company / Profile Document</label>
+      <div id="drop-company" class="drop-zone rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50"
+           onclick="document.getElementById('inp-company').click()"
+           ondragover="onDrag(event,'drop-company')" ondragleave="offDrag('drop-company')" ondrop="onDrop(event,'drop-company','inp-company')">
+        <div class="text-4xl mb-2">📄</div>
+        <div id="lbl-company" class="text-slate-500 text-sm">Drag &amp; drop or <span class="text-blue-600 underline">browse</span></div>
+        <div class="text-xs text-slate-400 mt-1">PDF, DOCX — any size (1000+ pages OK)</div>
+      </div>
+      <input id="inp-company" type="file" accept=".pdf,.docx" class="hidden" onchange="fileChosen(this,'drop-company','lbl-company')">
+    </div>
+
+    <!-- Tender doc upload -->
+    <div class="mb-8">
+      <label class="block text-sm font-semibold text-slate-700 mb-2">Tender / RFP Document</label>
+      <div id="drop-tender" class="drop-zone rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50"
+           onclick="document.getElementById('inp-tender').click()"
+           ondragover="onDrag(event,'drop-tender')" ondragleave="offDrag('drop-tender')" ondrop="onDrop(event,'drop-tender','inp-tender')">
+        <div class="text-4xl mb-2">📋</div>
+        <div id="lbl-tender" class="text-slate-500 text-sm">Drag &amp; drop or <span class="text-blue-600 underline">browse</span></div>
+        <div class="text-xs text-slate-400 mt-1">PDF, DOCX — scanned documents supported via OCR</div>
+      </div>
+      <input id="inp-tender" type="file" accept=".pdf,.docx" class="hidden" onchange="fileChosen(this,'drop-tender','lbl-tender')">
+    </div>
+
+    <button id="btn-start" onclick="startAnalysis()"
+      class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl text-base transition disabled:opacity-40 disabled:cursor-not-allowed"
+      disabled>
+      Analyse Compliance →
+    </button>
+    <p class="text-xs text-slate-400 text-center mt-3">Processing happens entirely on your machine — no data leaves your computer.</p>
+  </main>
+</div>
+
+<!-- ═══════════════ PROCESSING SCREEN ═══════════════ -->
+<div id="screen-processing" class="hidden">
+  <header class="bg-gradient-to-r from-blue-900 to-blue-600 text-white px-8 py-6 shadow">
+    <h1 class="text-2xl font-bold tracking-tight">TenderCheck AI</h1>
+    <p class="text-blue-200 text-sm mt-1">Analysis in progress…</p>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-6 py-10">
+    <!-- Progress -->
+    <div class="bg-white rounded-xl shadow p-6 mb-6">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-sm font-semibold text-slate-700">Overall Progress</span>
+        <span id="pct-label" class="text-sm font-bold text-blue-600">0%</span>
+      </div>
+      <div class="h-4 bg-slate-100 rounded-full overflow-hidden">
+        <div id="bar-inner" class="h-full bg-blue-500 rounded-full" style="width:0%"></div>
+      </div>
+      <div id="step-label" class="text-xs text-slate-500 mt-2 italic">Starting…</div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="grid grid-cols-3 gap-4 mb-6">
+      <div class="bg-white rounded-xl shadow p-4 text-center">
+        <div id="stat-found" class="text-2xl font-extrabold text-blue-600">—</div>
+        <div class="text-xs text-slate-500 mt-1">Requirements found</div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-4 text-center">
+        <div id="stat-done" class="text-2xl font-extrabold text-slate-700">—</div>
+        <div class="text-xs text-slate-500 mt-1">Evaluated</div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-4 text-center">
+        <div id="stat-eta" class="text-2xl font-extrabold text-slate-700">—</div>
+        <div class="text-xs text-slate-500 mt-1">Remaining</div>
+      </div>
+    </div>
+
+    <!-- Live results (appear as they come in) -->
+    <div id="live-results" class="space-y-2"></div>
+  </main>
+</div>
+
+<!-- ═══════════════ RESULTS SCREEN ═══════════════ -->
+<div id="screen-results" class="hidden">
+  <header class="bg-gradient-to-r from-blue-900 to-blue-600 text-white px-8 py-5 shadow flex justify-between items-center">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">Compliance Results</h1>
+      <p id="res-meta" class="text-blue-200 text-sm mt-0.5"></p>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="downloadReport()" class="bg-white text-blue-700 font-bold px-4 py-2 rounded-lg text-sm hover:bg-blue-50 transition">
+        ⬇ Download Report
+      </button>
+      <button onclick="resetApp()" class="border border-white text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition">
+        + New Analysis
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-[1550px] mx-auto px-4 py-4 h-[calc(100vh-100px)] flex flex-col lg:flex-row gap-6">
+
+    <!-- ─── LEFT PANEL: Compliance checklist (5/12 width) ─── -->
+    <div class="w-full lg:w-5/12 h-full flex flex-col overflow-y-auto pr-2 pb-6">
+      
+      <!-- Summary cards -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div class="bg-white rounded-xl shadow-sm p-3 text-center border-t-4 border-blue-500">
+          <div id="sum-total" class="text-2xl font-extrabold text-blue-600">—</div>
+          <div class="text-[10px] text-slate-500 mt-0.5 uppercase font-semibold tracking-wider">Total</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-3 text-center border-t-4 border-green-500">
+          <div id="sum-met" class="text-2xl font-extrabold text-green-600">—</div>
+          <div class="text-[10px] text-slate-500 mt-0.5 uppercase font-semibold tracking-wider">Met</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-3 text-center border-t-4 border-yellow-500">
+          <div id="sum-partial" class="text-2xl font-extrabold text-yellow-600">—</div>
+          <div class="text-[10px] text-slate-500 mt-0.5 uppercase font-semibold tracking-wider">Partial</div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-3 text-center border-t-4 border-red-500">
+          <div id="sum-notmet" class="text-2xl font-extrabold text-red-600">—</div>
+          <div class="text-[10px] text-slate-500 mt-0.5 uppercase font-semibold tracking-wider">Not Met</div>
+        </div>
+      </div>
+
+      <!-- Compliance bar -->
+      <div class="bg-white rounded-xl shadow-sm p-4 mb-4 border border-slate-100">
+        <div class="flex justify-between text-sm font-semibold mb-2">
+          <span class="text-slate-600">Compliance Score</span>
+          <span id="score-pct" class="text-blue-600">—</span>
+        </div>
+        <div class="h-4 bg-slate-100 rounded-full overflow-hidden flex">
+          <div id="res-bar-met"     class="bg-green-500 h-full transition-all duration-500" style="width:0%"></div>
+          <div id="res-bar-partial" class="bg-yellow-400 h-full transition-all duration-500" style="width:0%"></div>
+          <div id="res-bar-notmet"  class="bg-red-500 h-full transition-all duration-500" style="width:0%"></div>
+        </div>
+        <div class="flex gap-4 mt-2 text-[11px] text-slate-500">
+          <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-green-500 mr-1.5 align-middle"></span>Met</span>
+          <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-yellow-400 mr-1.5 align-middle"></span>Partial</span>
+          <span><span class="inline-block w-2.5 h-2.5 rounded-full bg-red-500 mr-1.5 align-middle"></span>Not Met</span>
+        </div>
+      </div>
+
+      <!-- Filter -->
+      <div class="flex gap-1.5 mb-4 flex-wrap items-center">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wide mr-1">Filter:</span>
+        <button onclick="setFilter('all')"     id="f-all"     class="filter-btn active-filter px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition">All</button>
+        <button onclick="setFilter('not_met')" id="f-not_met" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition">Not Met</button>
+        <button onclick="setFilter('partial')" id="f-partial" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition">Partial</button>
+        <button onclick="setFilter('met')"     id="f-met"     class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition">Met</button>
+        <button onclick="setFilter('mandatory')" id="f-mandatory" class="filter-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition">Mandatory Only</button>
+      </div>
+
+      <!-- Checklist -->
+      <div id="checklist" class="space-y-2"></div>
+    </div>
+
+    <!-- ─── RIGHT PANEL: Tabbed Doc Viewer & Chatbot (7/12 width) ─── -->
+    <div class="w-full lg:w-7/12 h-full bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+      <!-- Sleek Tabs Header -->
+      <div class="bg-slate-50 border-b border-slate-200 px-4 py-2 flex items-center justify-between flex-wrap gap-2">
+        <div class="flex gap-1.5">
+          <button onclick="switchTab('company')" id="tab-company" class="tab-btn px-3 py-2 text-xs font-bold rounded-lg bg-white text-blue-700 shadow-sm border border-slate-200 transition">
+            📄 Company Document
+          </button>
+          <button onclick="switchTab('tender')" id="tab-tender" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition">
+            📋 Tender RFP
+          </button>
+          <button onclick="switchTab('chat')" id="tab-chat" class="tab-btn px-3 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition flex items-center gap-1">
+            💬 AI Compliance Chat
+          </button>
+        </div>
+        <div id="doc-meta-label" class="text-[10px] text-slate-400 font-bold uppercase tracking-wider hidden md:block">Click compliance card to auto-scroll &amp; highlight</div>
+      </div>
+
+      <!-- Tabs Contents -->
+      <div class="flex-1 overflow-hidden relative flex flex-col bg-slate-50">
+        <!-- Company Document Panel -->
+        <div id="panel-company" class="absolute inset-0 overflow-y-auto p-6 text-slate-800 leading-relaxed text-sm prose prose-slate max-w-none bg-white">
+          <div class="text-slate-400 italic text-center mt-24">
+            <div class="text-3xl mb-2">📄</div>
+            No Company Profile loaded.<br/>Complete an analysis to load the document.
+          </div>
+        </div>
+
+        <!-- Tender/RFP Panel -->
+        <div id="panel-tender" class="absolute inset-0 overflow-y-auto p-6 text-slate-800 leading-relaxed text-sm prose prose-slate max-w-none bg-white hidden">
+          <div class="text-slate-400 italic text-center mt-24">
+            <div class="text-3xl mb-2">📋</div>
+            No Tender RFP loaded.<br/>Complete an analysis to load the document.
+          </div>
+        </div>
+
+        <!-- Chatbot Panel -->
+        <div id="panel-chat" class="absolute inset-0 flex flex-col bg-slate-50 hidden">
+          <!-- Chat messages log -->
+          <div id="chat-log" class="flex-1 overflow-y-auto p-6 space-y-4">
+            <div class="text-slate-400 italic text-center mt-24">
+              <div class="text-3xl mb-2">💬</div>
+              Start an analysis to activate the AI Compliance Q&amp;A Chatbot.
+            </div>
+          </div>
+          <!-- Chat input bar -->
+          <div class="p-3 border-t border-slate-200 bg-white flex gap-2 items-center">
+            <input type="text" id="chat-input" placeholder="Ask a question about document requirements or alignment..." 
+                   class="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-blue-500 focus:bg-white transition"
+                   onkeydown="if(event.key === 'Enter') sendChatMessage()"/>
+            <button onclick="sendChatMessage()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-xl text-sm transition shadow-sm">
+              Send
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ═══════════════ DISCOVER TENDERS SCREEN ═══════════════ -->
+<div id="screen-discover" class="hidden min-h-screen bg-slate-50">
+  <header class="bg-gradient-to-r from-blue-900 to-blue-600 text-white px-8 py-5 shadow flex justify-between items-center flex-wrap gap-3">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight">Discover Tenders</h1>
+      <p class="text-blue-200 text-sm mt-0.5">Search live across 60+ Central, State, Metro &amp; PSU portals</p>
+    </div>
+    <button onclick="showScreen('upload')"
+      class="bg-white/10 hover:bg-white/20 border border-white/30 text-white font-semibold px-4 py-2 rounded-xl text-sm transition">
+      ← Back to Compliance Check
+    </button>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- Search bar -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 mb-5">
+      <div class="flex gap-3 flex-wrap">
+        <input id="disc-keyword" type="text" placeholder="e.g. Civil works, IT services, Security, Catering…"
+          class="flex-1 min-w-[220px] border border-slate-300 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-blue-500 transition"
+          onkeydown="if(event.key==='Enter') startDiscover()" />
+        <button onclick="startDiscover()" id="disc-btn"
+          class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-sm flex items-center gap-2">
+          <span id="disc-btn-icon">🔍</span> Search All Portals
+        </button>
+      </div>
+
+      <!-- Category filter pills -->
+      <div class="flex flex-wrap gap-2 mt-4 items-center">
+        <span class="text-xs font-bold text-slate-400 uppercase tracking-wide">Categories:</span>
+        <button onclick="toggleCat(this,'Central')"   data-cat="Central"   class="cat-pill active-cat">Central</button>
+        <button onclick="toggleCat(this,'State')"     data-cat="State"     class="cat-pill active-cat">State</button>
+        <button onclick="toggleCat(this,'Metro')"     data-cat="Metro"     class="cat-pill active-cat">Metro</button>
+        <button onclick="toggleCat(this,'Other')"     data-cat="Other"     class="cat-pill active-cat">Other</button>
+        <span class="text-slate-300 mx-1">|</span>
+        <button onclick="selectAllCats()" class="text-xs text-blue-600 hover:underline font-medium">All</button>
+        <button onclick="clearAllCats()"  class="text-xs text-slate-500 hover:underline font-medium">None</button>
+        <span id="disc-portal-count" class="text-xs text-slate-400 ml-auto"></span>
+      </div>
+    </div>
+
+    <!-- Progress bar (hidden until search starts) -->
+    <div id="disc-progress-wrap" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-5">
+      <div class="flex justify-between text-xs font-semibold text-slate-600 mb-2">
+        <span id="disc-step">Searching…</span>
+        <span id="disc-pct">0%</span>
+      </div>
+      <div class="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+        <div id="disc-bar" class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width:0%"></div>
+      </div>
+      <div class="flex gap-4 mt-2 text-xs text-slate-500">
+        <span>Portals: <strong id="disc-done-count">0</strong> / <strong id="disc-total-count">0</strong></span>
+        <span>Tenders found: <strong id="disc-found-count" class="text-blue-600">0</strong></span>
+        <span id="disc-limited-note" class="text-slate-400 hidden">(<span id="disc-limited-count">0</span> portals need manual visit)</span>
+      </div>
+    </div>
+
+    <!-- Results area -->
+    <div id="disc-results" class="space-y-4"></div>
+
+    <!-- Empty state -->
+    <div id="disc-empty" class="text-center py-20 text-slate-400">
+      <div class="text-5xl mb-4">🔍</div>
+      <div class="text-lg font-semibold">Enter a keyword and hit Search</div>
+      <div class="text-sm mt-2">Searches across 60+ Indian government eProcurement portals simultaneously.</div>
+    </div>
+
+  </main>
+</div>
+
+<style>
+.filter-btn { background:#f8fafc; color:#475569; border-color:#e2e8f0; }
+.active-filter { background:#2563eb; color:#fff; border-color:#2563eb; }
+.crit-card { transition: opacity .15s; }
+.crit-card.hidden-card { display: none; }
+
+.cat-pill {
+  padding: 4px 12px; border-radius: 999px; font-size: 0.7rem; font-weight: 600;
+  border: 1px solid #cbd5e1; background: #f1f5f9; color: #475569; cursor: pointer; transition: all .15s;
+}
+.cat-pill.active-cat { background: #2563eb; color: #fff; border-color: #2563eb; }
+.portal-section { border-radius: 12px; overflow: hidden; }
+.tender-row:hover { background: #f0f9ff; }
+</style>
+
+<script>
+// ─── State ────────────────────────────────────────────────────────────────────
+let jobId = null;
+let pollTimer = null;
+let allResults = [];
+let activeFilter = 'all';
+let reportJobId = null;
+
+// ─── File upload helpers ──────────────────────────────────────────────────────
+function onDrag(e, id) { e.preventDefault(); document.getElementById(id).classList.add('over'); }
+function offDrag(id) { document.getElementById(id).classList.remove('over'); }
+function onDrop(e, dropId, inputId) {
+  e.preventDefault();
+  offDrag(dropId);
+  const file = e.dataTransfer.files[0];
+  if (!file) return;
+  const input = document.getElementById(inputId);
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+  fileChosen(input, dropId, inputId.replace('inp-','lbl-'));
+}
+function fileChosen(input, dropId, lblId) {
+  const file = input.files[0];
+  if (!file) return;
+  const zone = document.getElementById(dropId);
+  zone.classList.remove('over');
+  zone.classList.add('has-file');
+  document.getElementById(lblId).innerHTML =
+    `✅ <strong>${file.name}</strong> (${(file.size/1024/1024).toFixed(1)} MB)`;
+  checkReady();
+}
+function checkReady() {
+  const c = document.getElementById('inp-company').files.length > 0;
+  const t = document.getElementById('inp-tender').files.length > 0;
+  document.getElementById('btn-start').disabled = !(c && t);
+}
+
+// ─── Load model info ──────────────────────────────────────────────────────────
+async function loadModels() {
+  try {
+    const r = await fetch('/api/models');
+    const data = await r.json();
+    const pill = document.getElementById('model-pill');
+    pill.innerHTML = `🤖 LLM: <strong>${data.llm_default}</strong> &nbsp;|&nbsp; Embeddings: <strong>${data.embed_default}</strong>`;
+  } catch {
+    document.getElementById('model-pill').innerHTML = '⚠️ Ollama not reachable — make sure it is running';
+  }
+}
+
+// ─── Start analysis ───────────────────────────────────────────────────────────
+async function startAnalysis() {
+  const company = document.getElementById('inp-company').files[0];
+  const tender  = document.getElementById('inp-tender').files[0];
+  if (!company || !tender) return;
+
+  const fd = new FormData();
+  fd.append('company_file', company);
+  fd.append('tender_file', tender);
+
+  showScreen('processing');
+
+  try {
+    const res = await fetch('/api/analyze', { method: 'POST', body: fd });
+    if (!res.ok) {
+      const err = await res.json();
+      alert('Error: ' + (err.detail || 'Upload failed'));
+      showScreen('upload');
+      return;
+    }
+    const data = await res.json();
+    jobId = data.job_id;
+    pollTimer = setInterval(pollStatus, 2000);
+    pollStatus();
+  } catch (e) {
+    alert('Could not connect to server: ' + e);
+    showScreen('upload');
+  }
+}
+
+// ─── Polling ──────────────────────────────────────────────────────────────────
+let lastEvaluated = 0;
+
+async function pollStatus() {
+  if (!jobId) return;
+  try {
+    const [statusRes, resultsRes] = await Promise.all([
+      fetch(`/api/status/${jobId}`),
+      fetch(`/api/results/${jobId}`),
+    ]);
+    const status  = await statusRes.json();
+    const results = await resultsRes.json();
+
+    updateProgress(status);
+
+    // Show live results as they appear
+    const items = results.results || [];
+    if (items.length > lastEvaluated) {
+      for (let i = lastEvaluated; i < items.length; i++) {
+        appendLiveCard(items[i]);
+      }
+      lastEvaluated = items.length;
+    }
+
+    if (status.status === 'complete') {
+      clearInterval(pollTimer);
+      allResults = items;
+      reportJobId = jobId;
+      setTimeout(() => showResults(results), 600);
+    } else if (status.status === 'error') {
+      clearInterval(pollTimer);
+      alert('Analysis failed: ' + (status.error || 'Unknown error'));
+      showScreen('upload');
+    }
+  } catch (e) {
+    console.warn('Poll error:', e);
+  }
+}
+
+function updateProgress(status) {
+  const pct = status.progress || 0;
+  document.getElementById('bar-inner').style.width = pct + '%';
+  document.getElementById('pct-label').textContent = pct + '%';
+  document.getElementById('step-label').textContent = status.step || '';
+  if (status.criteria_count > 0)
+    document.getElementById('stat-found').textContent = status.criteria_count;
+  if (status.evaluated_count > 0)
+    document.getElementById('stat-done').textContent = status.evaluated_count;
+  const rem = (status.criteria_count || 0) - (status.evaluated_count || 0);
+  if (rem >= 0 && status.criteria_count > 0)
+    document.getElementById('stat-eta').textContent = rem;
+}
+
+function appendLiveCard(item) {
+  const container = document.getElementById('live-results');
+  const div = document.createElement('div');
+  div.className = 'fade-in bg-white rounded-lg px-4 py-3 flex items-start gap-3 shadow-sm border-l-4 ' +
+    (item.status === 'met' ? 'border-green-500' :
+     item.status === 'partial' ? 'border-yellow-500' : 'border-red-500');
+  const icon = item.status === 'met' ? '✓' : item.status === 'partial' ? '~' : '✗';
+  const color = item.status === 'met' ? 'text-green-600' : item.status === 'partial' ? 'text-yellow-600' : 'text-red-600';
+  div.innerHTML = `
+    <span class="font-black text-lg ${color} mt-0.5 w-5 flex-shrink-0">${icon}</span>
+    <div class="flex-1 min-w-0">
+      <div class="text-xs text-slate-400 mb-0.5">${escHtml(item.section)}</div>
+      <div class="text-sm font-medium text-slate-700 leading-snug">${escHtml(item.requirement)}</div>
+      ${item.reason ? `<div class="text-xs text-slate-500 mt-1">${escHtml(item.reason)}</div>` : ''}
+    </div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+// ─── Results screen ───────────────────────────────────────────────────────────
+// ─── Results screen ───────────────────────────────────────────────────────────
+function showResults(data) {
+  const s = data.summary || {};
+  const total   = s.total   || 0;
+  const met     = s.met     || 0;
+  const partial = s.partial || 0;
+  const notMet  = s.not_met || 0;
+  const score   = s.score   || 0;
+
+  document.getElementById('sum-total').textContent   = total;
+  document.getElementById('sum-met').textContent     = met;
+  document.getElementById('sum-partial').textContent = partial;
+  document.getElementById('sum-notmet').textContent  = notMet;
+  document.getElementById('score-pct').textContent   = score + '%';
+  document.getElementById('res-meta').textContent    =
+    `${data.company_filename} vs ${data.tender_filename}`;
+
+  const toP = n => total ? (n / total * 100).toFixed(1) : 0;
+  document.getElementById('res-bar-met').style.width     = toP(met) + '%';
+  document.getElementById('res-bar-partial').style.width = toP(partial) + '%';
+  document.getElementById('res-bar-notmet').style.width  = toP(notMet) + '%';
+
+  renderChecklist(allResults);
+  showScreen('results');
+  
+  if (reportJobId) {
+    loadDocuments(reportJobId);
+  }
+}
+
+function renderChecklist(results) {
+  const container = document.getElementById('checklist');
+  container.innerHTML = '';
+
+  // Group by section
+  const sections = {};
+  for (const r of results) {
+    const sec = r.section || 'General';
+    if (!sections[sec]) sections[sec] = [];
+    sections[sec].push(r);
+  }
+
+  // Sort within section: not_met → partial → met
+  const order = { not_met: 0, partial: 1, met: 2 };
+  for (const sec in sections) {
+    sections[sec].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+  }
+
+  for (const [secName, items] of Object.entries(sections)) {
+    const secDiv = document.createElement('div');
+    secDiv.className = 'section-group mb-1';
+
+    const heading = document.createElement('div');
+    heading.className = 'text-[10px] font-extrabold text-blue-700 uppercase tracking-widest px-1 pt-3 pb-1';
+    heading.textContent = secName;
+    secDiv.appendChild(heading);
+
+    for (const item of items) {
+      secDiv.appendChild(buildCard(item));
+    }
+    container.appendChild(secDiv);
+  }
+
+  applyFilter();
+}
+
+function buildCard(item) {
+  const st = item.status;
+  const borderColor = st === 'met' ? 'border-green-500' : st === 'partial' ? 'border-yellow-500' : 'border-red-500';
+  const badgeCls    = st === 'met' ? 'bg-green-100 text-green-700' : st === 'partial' ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-700';
+  const badgeText   = st === 'met' ? '✓ Met' : st === 'partial' ? '~ Partial' : '✗ Not Met';
+  const typeCls     = item.type === 'mandatory' ? 'bg-blue-100 text-blue-700' : 'bg-purple-100 text-purple-700';
+
+  const conf = item.confidence ?? 0;
+  const confColor = conf >= 70 ? 'bg-green-500' : conf >= 40 ? 'bg-yellow-400' : 'bg-red-400';
+
+  let evidenceHtml = '';
+  if (item.evidence) {
+    evidenceHtml = `<div class="mt-1.5 text-[11px] text-slate-500 bg-slate-50 border-l-2 border-slate-300 pl-2 py-0.5 italic leading-relaxed">
+      "${escHtml(item.evidence.substring(0,300))}${item.evidence.length > 300 ? '…' : ''}"
+    </div>`;
+  }
+
+  const div = document.createElement('div');
+  div.className = `crit-card bg-white rounded-xl shadow-sm border-l-4 ${borderColor} px-3.5 py-2.5 mb-2 cursor-pointer hover:bg-slate-50 border border-slate-100 hover:border-slate-200 transition duration-150`;
+  div.dataset.status = st;
+  div.dataset.type   = item.type;
+  div.dataset.evidence = item.evidence || '';
+  div.dataset.section = item.section || '';
+  div.onclick = function() {
+    handleCardClick(this);
+  };
+  div.innerHTML = `
+    <div class="flex justify-between items-start gap-3">
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-semibold text-slate-800 leading-snug">${escHtml(item.requirement)}</div>
+        <div class="mt-1 text-[11px] text-slate-500 leading-relaxed">${escHtml(item.reason || '')}</div>
+        ${evidenceHtml}
+        <div class="mt-2 h-1 bg-slate-100 rounded-full overflow-hidden w-24">
+          <div class="h-full ${confColor} rounded-full" style="width:${conf}%"></div>
+        </div>
+      </div>
+      <div class="flex flex-col gap-1 items-end flex-shrink-0">
+        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full ${badgeCls}">${badgeText}</span>
+        <span class="text-[9px] px-1.5 py-0.5 rounded-full ${typeCls}">${escHtml(item.type)}</span>
+      </div>
+    </div>`;
+  return div;
+}
+
+// ─── Document Highlighter & AI Chatbot Integrations ───────────────────────────
+async function loadDocuments(jobId) {
+  try {
+    const r = await fetch(`/api/documents/${jobId}`);
+    if (!r.ok) return;
+    const data = await r.json();
+
+    const panelCompany = document.getElementById('panel-company');
+    panelCompany.dataset.rawMarkdown = data.company_md;
+    panelCompany.innerHTML = marked.parse(data.company_md || '_No Company Profile loaded._');
+
+    const panelTender = document.getElementById('panel-tender');
+    panelTender.dataset.rawMarkdown = data.tender_md;
+    panelTender.innerHTML = marked.parse(data.tender_md || '_No Tender RFP loaded._');
+
+    initializeChatWelcome(data.company_filename, data.tender_filename);
+  } catch (e) {
+    console.error("Failed to load documents:", e);
+  }
+}
+
+function handleCardClick(card) {
+  document.querySelectorAll('.crit-card').forEach(c => {
+    c.classList.remove('ring-2', 'ring-blue-500', 'bg-blue-50/20');
+  });
+  card.classList.add('ring-2', 'ring-blue-500', 'bg-blue-50/20');
+
+  switchTab('company');
+
+  const evidence = card.dataset.evidence;
+  const sectionName = card.dataset.section;
+
+  let highlighted = false;
+  if (evidence) {
+    highlighted = highlightTextInViewer('panel-company', evidence);
+  }
+
+  if (!highlighted && sectionName) {
+    scrollToSection('panel-company', sectionName);
+  }
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.remove('bg-white', 'text-blue-700', 'shadow-sm', 'border-slate-200', 'border');
+    btn.classList.add('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-800');
+  });
+  const activeBtn = document.getElementById('tab-' + name);
+  activeBtn.classList.remove('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-800');
+  activeBtn.classList.add('bg-white', 'text-blue-700', 'shadow-sm', 'border', 'border-slate-200');
+
+  ['company', 'tender', 'chat'].forEach(p => {
+    document.getElementById('panel-' + p).classList.toggle('hidden', p !== name);
+  });
+
+  const metaLbl = document.getElementById('doc-meta-label');
+  if (name === 'chat') {
+    metaLbl.textContent = 'AI Q&A Assistant';
+  } else {
+    metaLbl.textContent = 'Click compliance card to auto-scroll & highlight';
+  }
+}
+
+function highlightTextInViewer(viewerId, textToHighlight) {
+  const viewer = document.getElementById(viewerId);
+  if (!textToHighlight) return false;
+
+  const cleanQuery = textToHighlight.trim().toLowerCase();
+
+  viewer.innerHTML = marked.parse(viewer.dataset.rawMarkdown || '');
+
+  const elements = viewer.querySelectorAll('p, li, td, th, h1, h2, h3, h4, h5, h6');
+  let bestElement = null;
+  let bestScore = 0;
+
+  elements.forEach(el => {
+    const elText = el.textContent.toLowerCase();
+
+    if (elText.includes(cleanQuery)) {
+      bestElement = el;
+      bestScore = 9999;
+    } else {
+      const queryWords = cleanQuery.split(/\s+/).filter(w => w.length > 3);
+      if (queryWords.length > 0) {
+        let matches = 0;
+        queryWords.forEach(w => {
+          if (elText.includes(w)) matches++;
+        });
+        const score = matches / queryWords.length;
+        if (score > 0.35 && score > bestScore) {
+          bestScore = score;
+          bestElement = el;
+        }
+      }
+    }
+  });
+
+  if (bestElement) {
+    bestElement.classList.add('doc-highlight', 'pl-3', 'py-1', 'border-l-4', 'border-yellow-500', 'animate-pulse');
+    bestElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    setTimeout(() => {
+      bestElement.classList.remove('animate-pulse');
+    }, 3000);
+    return true;
+  }
+  return false;
+}
+
+function scrollToSection(viewerId, sectionName) {
+  const viewer = document.getElementById(viewerId);
+  if (!sectionName) return false;
+
+  const headings = viewer.querySelectorAll('h1, h2, h3, h4, h5, h6');
+  let bestHeading = null;
+
+  headings.forEach(h => {
+    if (h.textContent.toLowerCase().includes(sectionName.toLowerCase())) {
+      bestHeading = h;
+    }
+  });
+
+  if (bestHeading) {
+    bestHeading.classList.add('text-blue-600', 'scale-[1.03]', 'origin-left', 'transition-all', 'duration-500');
+    bestHeading.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      bestHeading.classList.remove('scale-[1.03]');
+    }, 1500);
+    return true;
+  }
+  return false;
+}
+
+function initializeChatWelcome(companyFilename, tenderFilename) {
+  const chatLog = document.getElementById('chat-log');
+  chatLog.innerHTML = `
+    <div class="flex items-start gap-3 fade-in">
+      <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px] shadow flex-shrink-0">🤖</div>
+      <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs shadow-sm max-w-[85%] leading-relaxed text-slate-700">
+        Hi there! I am your <strong>AI Compliance Chatbot</strong>. 🚀
+        <br/><br/>
+        I have completely indexed <strong>${escHtml(companyFilename)}</strong>. I can cross-reference it with <strong>${escHtml(tenderFilename)}</strong> and answer any compliance questions in real-time!
+        <br/><br/>
+        Ask me anything, like:
+        <ul class="list-disc pl-4 mt-2 space-y-1 text-blue-600 font-medium">
+          <li>"What are our security certificates and audits?"</li>
+          <li>"Do we satisfy the ISO 27001 requirements?"</li>
+          <li>"Where is our backup policy mentioned?"</li>
+        </ul>
+      </div>
+    </div>`;
+}
+
+async function sendChatMessage() {
+  const inp = document.getElementById('chat-input');
+  const text = inp.value.trim();
+  if (!text || !reportJobId) return;
+
+  inp.value = '';
+  appendChatMessage('user', text);
+
+  const typingId = appendChatTyping();
+
+  try {
+    const fd = new FormData();
+    fd.append('message', text);
+
+    const res = await fetch(`/api/chat/${reportJobId}`, { method: 'POST', body: fd });
+    removeChatTyping(typingId);
+
+    if (!res.ok) {
+      const err = await res.json();
+      appendChatMessage('bot', '⚠️ Error: ' + (err.detail || 'Failed to get answer'));
+      return;
+    }
+
+    const data = await res.json();
+    appendChatMessage('bot', data.answer);
+  } catch (e) {
+    removeChatTyping(typingId);
+    appendChatMessage('bot', '⚠️ Could not connect to chatbot: ' + e);
+  }
+}
+
+function appendChatMessage(sender, text) {
+  const container = document.getElementById('chat-log');
+  const div = document.createElement('div');
+  div.className = 'flex items-start gap-3 ' + (sender === 'user' ? 'justify-end' : '');
+
+  if (sender === 'user') {
+    div.innerHTML = `
+      <div class="bg-blue-600 text-white rounded-2xl px-4 py-3 text-xs shadow-sm max-w-[85%] leading-relaxed">
+        ${escHtml(text)}
+      </div>
+      <div class="w-8 h-8 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center font-bold text-[10px] shadow flex-shrink-0">You</div>`;
+  } else {
+    div.innerHTML = `
+      <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px] shadow flex-shrink-0">🤖</div>
+      <div class="bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs shadow-sm max-w-[85%] leading-relaxed text-slate-700 prose prose-slate">
+        ${marked.parse(text)}
+      </div>`;
+  }
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function appendChatTyping() {
+  const container = document.getElementById('chat-log');
+  const id = 'typing-' + Date.now();
+  const div = document.createElement('div');
+  div.id = id;
+  div.className = 'flex items-start gap-3';
+  div.innerHTML = `
+    <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-[10px] shadow flex-shrink-0">🤖</div>
+    <div class="bg-white border border-slate-200 rounded-2xl px-4 py-2.5 text-xs shadow-sm flex items-center gap-1.5 py-4">
+      <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style="animation-delay:0s"></span>
+      <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style="animation-delay:0.2s"></span>
+      <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style="animation-delay:0.4s"></span>
+    </div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  return id;
+}
+
+function removeChatTyping(id) {
+  const el = document.getElementById(id);
+  if (el) el.remove();
+}
+
+// ─── Filter ───────────────────────────────────────────────────────────────────
+function setFilter(f) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active-filter'));
+  document.getElementById('f-' + f).classList.add('active-filter');
+  applyFilter();
+}
+
+function applyFilter() {
+  document.querySelectorAll('.crit-card').forEach(card => {
+    const st   = card.dataset.status;
+    const type = card.dataset.type;
+    let show = true;
+    if (activeFilter === 'met')       show = st === 'met';
+    else if (activeFilter === 'partial') show = st === 'partial';
+    else if (activeFilter === 'not_met') show = st === 'not_met';
+    else if (activeFilter === 'mandatory') show = type === 'mandatory';
+    card.classList.toggle('hidden-card', !show);
+  });
+}
+
+// ─── Report download ──────────────────────────────────────────────────────────
+async function downloadReport() {
+  if (!reportJobId) return;
+  const url = `/api/report/${reportJobId}`;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'compliance_report.html';
+  a.click();
+}
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
+function showScreen(name) {
+  ['upload', 'processing', 'results', 'discover'].forEach(s => {
+    document.getElementById('screen-' + s).classList.toggle('hidden', s !== name);
+  });
+  if (name === 'discover' && !discPortalsLoaded) loadDiscoverPortals();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ─── DISCOVER TENDERS ─────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+
+let discPortalsLoaded = false;
+let discActiveCats = new Set(['Central','State','Metro','Other']);
+let discPortalMap  = {};   // id → portal info
+let discSearchId   = null;
+let discPollTimer  = null;
+let discResultsMap = {};   // portal_id → rendered flag
+
+async function loadDiscoverPortals() {
+  try {
+    const r = await fetch('/api/portals');
+    const data = await r.json();
+    discPortalsLoaded = true;
+    let total = 0;
+    for (const [cat, portals] of Object.entries(data.portals)) {
+      for (const p of portals) {
+        discPortalMap[p.id] = p;
+        total++;
+      }
+    }
+    updatePortalCount();
+  } catch(e) {
+    console.warn('Could not load portals:', e);
+  }
+}
+
+function updatePortalCount() {
+  const count = Object.values(discPortalMap).filter(p => discActiveCats.has(p.category)).length;
+  document.getElementById('disc-portal-count').textContent = `${count} portals selected`;
+}
+
+function toggleCat(btn, cat) {
+  if (discActiveCats.has(cat)) {
+    discActiveCats.delete(cat);
+    btn.classList.remove('active-cat');
+  } else {
+    discActiveCats.add(cat);
+    btn.classList.add('active-cat');
+  }
+  updatePortalCount();
+}
+
+function selectAllCats() {
+  ['Central','State','Metro','Other'].forEach(c => {
+    discActiveCats.add(c);
+    document.querySelector(`[data-cat="${c}"]`).classList.add('active-cat');
+  });
+  updatePortalCount();
+}
+
+function clearAllCats() {
+  ['Central','State','Metro','Other'].forEach(c => {
+    discActiveCats.delete(c);
+    document.querySelector(`[data-cat="${c}"]`).classList.remove('active-cat');
+  });
+  updatePortalCount();
+}
+
+async function startDiscover() {
+  const keyword = document.getElementById('disc-keyword').value.trim();
+  if (!keyword) { document.getElementById('disc-keyword').focus(); return; }
+  if (discActiveCats.size === 0) { alert('Select at least one category.'); return; }
+
+  // Reset UI
+  clearInterval(discPollTimer);
+  discResultsMap = {};
+  document.getElementById('disc-results').innerHTML = '';
+  document.getElementById('disc-empty').classList.add('hidden');
+  document.getElementById('disc-progress-wrap').classList.remove('hidden');
+  document.getElementById('disc-bar').style.width = '0%';
+  document.getElementById('disc-pct').textContent = '0%';
+  document.getElementById('disc-found-count').textContent = '0';
+  document.getElementById('disc-done-count').textContent = '0';
+  document.getElementById('disc-total-count').textContent = '?';
+  document.getElementById('disc-step').textContent = 'Starting search…';
+  document.getElementById('disc-limited-note').classList.add('hidden');
+  document.getElementById('disc-btn').disabled = true;
+  document.getElementById('disc-btn-icon').textContent = '⏳';
+
+  const cats = [...discActiveCats];
+  const qs = cats.map(c => `categories=${encodeURIComponent(c)}`).join('&');
+  try {
+    const r = await fetch(`/api/tenders/search?keyword=${encodeURIComponent(keyword)}&${qs}`, { method: 'POST' });
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    discSearchId = data.search_id;
+    discPollTimer = setInterval(pollDiscover, 1500);
+  } catch(e) {
+    alert('Search failed: ' + e);
+    resetDiscoverBtn();
+  }
+}
+
+async function pollDiscover() {
+  if (!discSearchId) return;
+  try {
+    const [sRes, rRes] = await Promise.all([
+      fetch(`/api/tenders/search/${discSearchId}/status`),
+      fetch(`/api/tenders/search/${discSearchId}/results`),
+    ]);
+    const status  = await sRes.json();
+    const results = await rRes.json();
+
+    const pct = status.progress || 0;
+    document.getElementById('disc-bar').style.width = pct + '%';
+    document.getElementById('disc-pct').textContent = pct + '%';
+    document.getElementById('disc-done-count').textContent  = status.done || 0;
+    document.getElementById('disc-total-count').textContent = status.total || 0;
+    document.getElementById('disc-found-count').textContent = status.total_found || 0;
+    document.getElementById('disc-step').textContent =
+      status.status === 'complete' ? 'Search complete' : `Searching… (${status.done}/${status.total} portals)`;
+
+    if (status.portals_limited > 0) {
+      document.getElementById('disc-limited-note').classList.remove('hidden');
+      document.getElementById('disc-limited-count').textContent = status.portals_limited;
+    }
+
+    // Render new portal results as they come in
+    for (const portal of (results.results || [])) {
+      if (!discResultsMap[portal.portal_id]) {
+        discResultsMap[portal.portal_id] = true;
+        renderPortalResult(portal);
+      }
+    }
+
+    if (status.status === 'complete' || status.status === 'error') {
+      clearInterval(discPollTimer);
+      resetDiscoverBtn();
+      if ((results.results || []).every(r => r.count === 0 && r.status !== 'manual')) {
+        document.getElementById('disc-empty').classList.remove('hidden');
+        document.getElementById('disc-empty').querySelector('div:last-child').textContent =
+          'No matching tenders found. Try broader keywords.';
+      }
+    }
+  } catch(e) {
+    console.warn('Discover poll error:', e);
+  }
+}
+
+function renderPortalResult(portal) {
+  if (portal.status === 'manual' && portal.count === 0) return; // skip truly empty static portals
+  if (portal.count === 0 && portal.status === 'limited') return; // skip silent failures
+
+  const container = document.getElementById('disc-results');
+  const section = document.createElement('div');
+  section.className = 'portal-section bg-white border border-slate-200 shadow-sm fade-in';
+
+  const catColors = {
+    Central: 'bg-blue-100 text-blue-700',
+    State:   'bg-green-100 text-green-700',
+    Metro:   'bg-purple-100 text-purple-700',
+    Other:   'bg-orange-100 text-orange-700',
+  };
+  const catCls = catColors[portal.portal_category] || 'bg-slate-100 text-slate-600';
+
+  const statusBadge = portal.status === 'ok'
+    ? `<span class="text-[10px] font-bold text-green-600 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">${portal.count} found</span>`
+    : portal.status === 'manual'
+    ? `<span class="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">Manual visit needed</span>`
+    : `<span class="text-[10px] font-bold text-slate-400 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded-full">Limited access</span>`;
+
+  const rows = (portal.tenders || []).map(t => {
+    const isManual = t.status === 'manual';
+    const titleText = isManual
+      ? `<a href="${escHtml(t.portal_url)}" target="_blank" class="text-blue-600 hover:underline font-medium">Visit portal →</a>`
+      : `<a href="${escHtml(t.detail_url || t.portal_url)}" target="_blank" class="text-blue-700 hover:underline font-medium leading-snug">${escHtml(t.title)}</a>`;
+
+    return `<tr class="tender-row border-t border-slate-100 transition">
+      <td class="px-4 py-3 text-sm align-top">${titleText}</td>
+      <td class="px-3 py-3 text-xs text-slate-500 align-top whitespace-nowrap hidden md:table-cell">${escHtml(t.organization || portal.portal_name)}</td>
+      <td class="px-3 py-3 text-xs text-slate-400 align-top whitespace-nowrap hidden lg:table-cell">${escHtml(t.closing_date || '—')}</td>
+      <td class="px-3 py-3 text-xs align-top whitespace-nowrap">
+        ${t.detail_url && !isManual
+          ? `<a href="${escHtml(t.detail_url)}" target="_blank" class="text-blue-500 hover:text-blue-700 underline text-[11px]">Open ↗</a>`
+          : `<a href="${escHtml(t.portal_url)}" target="_blank" class="text-slate-400 hover:text-slate-600 underline text-[11px]">Portal ↗</a>`
+        }
+      </td>
+    </tr>`;
+  }).join('');
+
+  section.innerHTML = `
+    <div class="flex items-center justify-between px-4 py-3 bg-slate-50 border-b border-slate-200 gap-2 flex-wrap">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${catCls} flex-shrink-0">${portal.portal_category}</span>
+        <a href="${escHtml(portal.portal_url)}" target="_blank"
+           class="text-sm font-semibold text-slate-800 hover:text-blue-600 hover:underline truncate">${escHtml(portal.portal_name)}</a>
+      </div>
+      <div class="flex items-center gap-2 flex-shrink-0">
+        ${statusBadge}
+      </div>
+    </div>
+    ${portal.count > 0 ? `
+    <table class="w-full">
+      <thead>
+        <tr class="text-[10px] font-bold uppercase tracking-wide text-slate-400 bg-slate-50/60">
+          <th class="px-4 py-2 text-left">Tender Title</th>
+          <th class="px-3 py-2 text-left hidden md:table-cell">Organization</th>
+          <th class="px-3 py-2 text-left hidden lg:table-cell">Closing Date</th>
+          <th class="px-3 py-2 text-left">Link</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>` : `
+    <div class="px-4 py-3 text-sm text-slate-500 italic">
+      ${portal.status === 'manual'
+        ? `This portal requires a manual search — <a href="${escHtml(portal.portal_url)}" target="_blank" class="text-blue-600 underline">open portal ↗</a>`
+        : 'No matching tenders retrieved (portal may require authentication or JavaScript).'}
+    </div>`}`;
+
+  container.appendChild(section);
+}
+
+function resetDiscoverBtn() {
+  document.getElementById('disc-btn').disabled = false;
+  document.getElementById('disc-btn-icon').textContent = '🔍';
+}
+
+function resetApp() {
+  jobId = null;
+  reportJobId = null;
+  allResults = [];
+  lastEvaluated = 0;
+  activeFilter = 'all';
+  clearInterval(pollTimer);
+  // Reset file inputs
+  ['inp-company','inp-tender'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  ['drop-company','drop-tender'].forEach(id => {
+    document.getElementById(id).classList.remove('has-file','over');
+  });
+  document.getElementById('lbl-company').innerHTML = 'Drag &amp; drop or <span class="text-blue-600 underline">browse</span>';
+  document.getElementById('lbl-tender').innerHTML  = 'Drag &amp; drop or <span class="text-blue-600 underline">browse</span>';
+  document.getElementById('live-results').innerHTML = '';
+  document.getElementById('bar-inner').style.width = '0%';
+  document.getElementById('btn-start').disabled = true;
+
+  // Reset panels
+  document.getElementById('panel-company').innerHTML = `
+    <div class="text-slate-400 italic text-center mt-24">
+      <div class="text-3xl mb-2">📄</div>
+      No Company Profile loaded.<br/>Complete an analysis to load the document.
+    </div>`;
+  document.getElementById('panel-tender').innerHTML = `
+    <div class="text-slate-400 italic text-center mt-24">
+      <div class="text-3xl mb-2">📋</div>
+      No Tender RFP loaded.<br/>Complete an analysis to load the document.
+    </div>`;
+  document.getElementById('chat-log').innerHTML = `
+    <div class="text-slate-400 italic text-center mt-24">
+      <div class="text-3xl mb-2">💬</div>
+      Start an analysis to activate the AI Compliance Q&amp;A Chatbot.
+    </div>`;
+  switchTab('company');
+
+  showScreen('upload');
+}
+
+function escHtml(str) {
+  return String(str || '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+loadModels();
+</script>
+</body>
+</html>

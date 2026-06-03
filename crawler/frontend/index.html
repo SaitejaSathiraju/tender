@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TenderCrawler</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .spin{animation:spin 1s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .fade-in{animation:fadein .2s ease}
+  @keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .kw-chip{cursor:pointer;user-select:none;transition:all .12s}
+  .kw-chip.on{background:#2563eb;color:#fff;border-color:#2563eb}
+  .kw-chip.off{background:#f8fafc;color:#475569;border-color:#e2e8f0}
+  .portal-chip{cursor:pointer;user-select:none;transition:all .12s}
+  .portal-chip.on{background:#0f766e;color:#fff;border-color:#0f766e}
+  .portal-chip.off{background:#f8fafc;color:#475569;border-color:#e2e8f0}
+  .filter-btn{background:#f8fafc;color:#475569;border-color:#e2e8f0}
+  .filter-btn.active{background:#2563eb;color:#fff;border-color:#2563eb}
+  details summary{cursor:pointer;list-style:none}
+  details summary::-webkit-details-marker{display:none}
+  details[open] .chevron{transform:rotate(90deg)}
+  .chevron{transition:transform .2s;display:inline-block}
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<header class="bg-gradient-to-r from-blue-900 to-blue-600 text-white px-8 py-5 shadow flex justify-between items-center">
+  <div>
+    <h1 class="text-2xl font-bold">TenderCrawler</h1>
+    <p class="text-blue-200 text-sm mt-0.5">Search 50+ govt portals · Pre-loaded keyword library · No CAPTCHA on basic search</p>
+  </div>
+  <a href="http://localhost:8001/ui" class="text-blue-200 hover:text-white text-sm underline">← TenderCheck</a>
+</header>
+
+<div class="max-w-6xl mx-auto px-6 py-8 grid grid-cols-[340px_1fr] gap-6">
+
+  <!-- ── LEFT PANEL: Keywords + Portals ── -->
+  <div class="space-y-4">
+
+    <!-- Keyword categories -->
+    <div class="bg-white rounded-2xl shadow p-5">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-bold text-slate-700">Keywords</h2>
+        <div class="flex gap-2 text-xs">
+          <button onclick="selectAllKw(true)"  class="text-blue-500 hover:underline">All</button>
+          <button onclick="selectAllKw(false)" class="text-slate-400 hover:underline">None</button>
+        </div>
+      </div>
+      <div id="kw-categories" class="space-y-2"></div>
+
+      <!-- Custom keyword input -->
+      <div class="mt-3 pt-3 border-t border-slate-100">
+        <div class="text-xs font-semibold text-slate-500 mb-1">+ Custom keyword</div>
+        <div class="flex gap-1">
+          <input id="custom-kw" type="text" placeholder="Enter keyword…"
+            class="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-400">
+          <button onclick="addCustomKw()"
+            class="bg-blue-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-blue-700">Add</button>
+        </div>
+        <div id="custom-kw-chips" class="flex flex-wrap gap-1 mt-2"></div>
+      </div>
+
+      <div id="kw-count" class="mt-2 text-xs text-slate-400"></div>
+    </div>
+
+    <!-- Date range -->
+    <div class="bg-white rounded-2xl shadow p-5">
+      <h2 class="font-bold text-slate-700 mb-3">Date Range</h2>
+      <div class="space-y-2">
+        <div>
+          <label class="text-xs text-slate-500 block mb-0.5">Published From</label>
+          <input id="inp-from" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500 block mb-0.5">Closing Before</label>
+          <input id="inp-to" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
+        </div>
+      </div>
+    </div>
+
+    <!-- Portals -->
+    <div class="bg-white rounded-2xl shadow p-5">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-bold text-slate-700">Portals</h2>
+        <div class="flex gap-2 text-xs">
+          <button onclick="selectAllPortals(true)"  class="text-teal-600 hover:underline">All</button>
+          <button onclick="selectAllPortals(false)" class="text-slate-400 hover:underline">None</button>
+        </div>
+      </div>
+      <div id="portal-groups" class="space-y-3"></div>
+    </div>
+
+    <!-- Search button -->
+    <button id="btn-search" onclick="startSearch()"
+      class="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3.5 rounded-2xl text-sm transition shadow">
+      Search Tenders →
+    </button>
+    <p class="text-xs text-slate-400 text-center">Each keyword is searched across every selected portal sequentially.</p>
+  </div>
+
+  <!-- ── RIGHT PANEL: Results ── -->
+  <div class="space-y-4 min-w-0">
+
+    <!-- Progress -->
+    <div id="progress-card" class="hidden bg-white rounded-2xl shadow p-5">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-sm font-semibold text-slate-700">Progress</span>
+        <span id="pct-label" class="text-sm font-bold text-blue-600 tabular-nums">0%</span>
+      </div>
+      <div class="h-3 bg-slate-100 rounded-full overflow-hidden mb-2">
+        <div id="progress-bar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width:0%"></div>
+      </div>
+      <div id="status-text" class="text-xs text-slate-500 italic truncate">Starting…</div>
+
+      <!-- Keyword progress pills -->
+      <div id="kw-progress" class="flex flex-wrap gap-1.5 mt-3"></div>
+    </div>
+
+    <!-- Captcha banner -->
+    <div id="captcha-banner" class="hidden bg-amber-50 border border-amber-400 rounded-2xl px-5 py-3 flex items-start gap-3">
+      <span class="text-2xl mt-0.5">🔐</span>
+      <div class="flex-1">
+        <div class="font-bold text-amber-800 text-sm">CAPTCHA Required</div>
+        <div id="captcha-msg" class="text-amber-700 text-sm mt-0.5"></div>
+      </div>
+      <button onclick="document.getElementById('captcha-banner').classList.add('hidden')"
+        class="text-amber-500 hover:text-amber-800 font-bold text-xl leading-none">×</button>
+    </div>
+
+    <!-- Stats -->
+    <div id="stats-bar" class="hidden grid grid-cols-4 gap-3">
+      <div class="bg-white rounded-xl shadow p-3 text-center">
+        <div id="stat-total" class="text-2xl font-extrabold text-blue-600">0</div>
+        <div class="text-xs text-slate-400 mt-0.5">Found</div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-3 text-center">
+        <div id="stat-kw" class="text-2xl font-extrabold text-slate-600">0</div>
+        <div class="text-xs text-slate-400 mt-0.5">Keywords done</div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-3 text-center">
+        <div id="stat-portals" class="text-2xl font-extrabold text-slate-600">0</div>
+        <div class="text-xs text-slate-400 mt-0.5">Portals done</div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-3 text-center">
+        <div id="stat-dupes" class="text-2xl font-extrabold text-slate-400">0</div>
+        <div class="text-xs text-slate-400 mt-0.5">Duplicates skipped</div>
+      </div>
+    </div>
+
+    <!-- Filter bar -->
+    <div id="filter-bar" class="hidden flex flex-wrap gap-2 items-center">
+      <span class="text-xs font-semibold text-slate-400">Filter:</span>
+      <button id="f-all" class="filter-btn active text-xs px-3 py-1 rounded-full border font-medium" onclick="setFilter('all','f-all')">All</button>
+    </div>
+
+    <!-- Results table -->
+    <div id="results-wrap" class="hidden bg-white rounded-2xl shadow overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-slate-100 text-slate-500 text-xs uppercase tracking-wide">
+          <tr>
+            <th class="text-left px-4 py-3">Title</th>
+            <th class="text-left px-4 py-3 w-28">Portal</th>
+            <th class="text-left px-4 py-3 w-24 hidden lg:table-cell">Keyword</th>
+            <th class="text-left px-4 py-3 w-24">Published</th>
+            <th class="text-left px-4 py-3 w-24">Closing</th>
+            <th class="text-left px-4 py-3 w-24">Action</th>
+          </tr>
+        </thead>
+        <tbody id="results-body"></tbody>
+      </table>
+    </div>
+
+    <div id="empty-state" class="hidden text-center py-20 text-slate-400">
+      <div class="text-5xl mb-3">📭</div>
+      <div class="font-semibold">No tenders found</div>
+      <div class="text-sm mt-1">Try different keywords or a wider date range.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+let ws = null;
+let allResults = [];
+let seenUrls   = new Set();
+let dupeCount  = 0;
+let selectedKw = new Set();
+let customKws  = [];
+let selectedPortals = new Set();
+let activeFilter = 'all';
+let filterChipsAdded = new Set();
+let kwDone = 0, portalsDone = 0, totalKw = 0;
+let kwCategories = {}, portalGroups = {};
+
+// ── Load data from API ────────────────────────────────────────────────────────
+async function loadData() {
+  try {
+    const [kwRes, portalRes] = await Promise.all([
+      fetch('/api/keywords'),
+      fetch('/api/portals'),
+    ]);
+    kwCategories = await kwRes.json();
+    const pData  = await portalRes.json();
+    portalGroups = pData.groups || {};
+    buildKwCategories();
+    buildPortalGroups(portalGroups);
+  } catch (e) {
+    document.getElementById('kw-categories').innerHTML =
+      '<p class="text-red-400 text-xs">Server not reachable</p>';
+  }
+}
+
+// ── Keyword categories UI ─────────────────────────────────────────────────────
+function buildKwCategories() {
+  const wrap = document.getElementById('kw-categories');
+  wrap.innerHTML = '';
+  const CAT_COLORS = {
+    'AI & Technology':      'bg-blue-100 text-blue-700 border-blue-200',
+    'Cybersecurity':        'bg-red-100 text-red-700 border-red-200',
+    'AgriTech':             'bg-green-100 text-green-700 border-green-200',
+    'E-Gov & Web Development': 'bg-purple-100 text-purple-700 border-purple-200',
+    'Manpower & Staffing':  'bg-orange-100 text-orange-700 border-orange-200',
+  };
+
+  for (const [cat, kws] of Object.entries(kwCategories)) {
+    const color = CAT_COLORS[cat] || 'bg-slate-100 text-slate-600 border-slate-200';
+    const details = document.createElement('details');
+    details.className = 'border border-slate-100 rounded-xl overflow-hidden';
+    details.open = true;
+
+    const summary = document.createElement('summary');
+    summary.className = 'flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 select-none';
+    summary.innerHTML = `
+      <span class="text-xs font-bold text-slate-600 flex items-center gap-1">
+        <span class="chevron text-slate-400">›</span>
+        ${cat}
+        <span class="ml-1 text-slate-400 font-normal">(${kws.length})</span>
+      </span>
+      <div class="flex gap-1.5">
+        <button onclick="event.preventDefault();selectCat('${cat}',true)"
+          class="text-xs text-blue-500 hover:underline px-1">All</button>
+        <button onclick="event.preventDefault();selectCat('${cat}',false)"
+          class="text-xs text-slate-400 hover:underline px-1">None</button>
+      </div>`;
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'px-3 py-2 flex flex-wrap gap-1';
+    kws.forEach(kw => {
+      const chip = document.createElement('span');
+      chip.className = `kw-chip on text-xs px-2 py-0.5 rounded-full border font-medium ${color}`;
+      chip.dataset.kw = kw;
+      chip.dataset.cat = cat;
+      selectedKw.add(kw);
+      chip.textContent = kw;
+      chip.onclick = () => toggleKw(chip);
+      body.appendChild(chip);
+    });
+    details.appendChild(body);
+    wrap.appendChild(details);
+  }
+  updateKwCount();
+}
+
+function toggleKw(chip) {
+  const kw = chip.dataset.kw;
+  if (selectedKw.has(kw)) { selectedKw.delete(kw); chip.classList.replace('on','off'); }
+  else                     { selectedKw.add(kw);    chip.classList.replace('off','on'); }
+  updateKwCount();
+}
+
+function selectCat(cat, on) {
+  document.querySelectorAll(`.kw-chip[data-cat="${cat}"]`).forEach(chip => {
+    if (on) { selectedKw.add(chip.dataset.kw);    chip.classList.replace('off','on'); }
+    else    { selectedKw.delete(chip.dataset.kw); chip.classList.replace('on','off'); }
+  });
+  updateKwCount();
+}
+
+function selectAllKw(on) {
+  document.querySelectorAll('.kw-chip').forEach(chip => {
+    if (on) { selectedKw.add(chip.dataset.kw);    chip.classList.replace('off','on'); }
+    else    { selectedKw.delete(chip.dataset.kw); chip.classList.replace('on','off'); }
+  });
+  updateKwCount();
+}
+
+function updateKwCount() {
+  const total = selectedKw.size + customKws.length;
+  document.getElementById('kw-count').textContent =
+    total > 0 ? `${total} keyword${total !== 1 ? 's' : ''} selected` : 'No keywords selected';
+}
+
+// ── Custom keywords ───────────────────────────────────────────────────────────
+function addCustomKw() {
+  const inp = document.getElementById('custom-kw');
+  const val = inp.value.trim();
+  if (!val || customKws.includes(val)) { inp.value = ''; return; }
+  customKws.push(val);
+  inp.value = '';
+  renderCustomChips();
+  updateKwCount();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('custom-kw').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addCustomKw();
+  });
+});
+
+function renderCustomChips() {
+  const wrap = document.getElementById('custom-kw-chips');
+  wrap.innerHTML = '';
+  customKws.forEach(kw => {
+    const span = document.createElement('span');
+    span.className = 'inline-flex items-center gap-1 bg-blue-600 text-white text-xs px-2 py-0.5 rounded-full';
+    span.innerHTML = `${esc(kw)} <button onclick="removeCustomKw('${esc(kw)}')" class="font-bold hover:text-blue-200">×</button>`;
+    wrap.appendChild(span);
+  });
+}
+function removeCustomKw(kw) {
+  customKws = customKws.filter(k => k !== kw);
+  renderCustomChips(); updateKwCount();
+}
+
+// ── Portal groups UI ──────────────────────────────────────────────────────────
+function buildPortalGroups(groups) {
+  const wrap = document.getElementById('portal-groups');
+  wrap.innerHTML = '';
+  for (const [group, ids] of Object.entries(groups)) {
+    const sec = document.createElement('div');
+    sec.innerHTML = `
+      <div class="flex items-center gap-1.5 mb-1">
+        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">${group}</span>
+        <button onclick="selectGroup('${group}',true)"  class="text-xs text-teal-500 hover:underline">All</button>
+        <button onclick="selectGroup('${group}',false)" class="text-xs text-slate-400 hover:underline">None</button>
+      </div>
+      <div class="flex flex-wrap gap-1" id="pg-${group}"></div>`;
+    wrap.appendChild(sec);
+
+    const chipWrap = sec.querySelector(`#pg-${group}`);
+    ids.forEach(id => {
+      const chip = document.createElement('span');
+      chip.className = 'portal-chip on text-xs px-2 py-0.5 rounded-full border font-medium';
+      chip.dataset.id = id; chip.dataset.group = group;
+      chip.textContent = id;
+      chip.onclick = () => togglePortal(chip);
+      chipWrap.appendChild(chip);
+      selectedPortals.add(id);
+    });
+  }
+}
+
+function togglePortal(chip) {
+  const id = chip.dataset.id;
+  if (selectedPortals.has(id)) { selectedPortals.delete(id); chip.classList.replace('on','off'); }
+  else                         { selectedPortals.add(id);    chip.classList.replace('off','on'); }
+}
+function selectGroup(g, on) {
+  document.querySelectorAll(`.portal-chip[data-group="${g}"]`).forEach(chip => {
+    if (on) { selectedPortals.add(chip.dataset.id);    chip.classList.replace('off','on'); }
+    else    { selectedPortals.delete(chip.dataset.id); chip.classList.replace('on','off'); }
+  });
+}
+function selectAllPortals(on) {
+  document.querySelectorAll('.portal-chip').forEach(chip => {
+    if (on) { selectedPortals.add(chip.dataset.id);    chip.classList.replace('off','on'); }
+    else    { selectedPortals.delete(chip.dataset.id); chip.classList.replace('on','off'); }
+  });
+}
+
+// ── Dates ─────────────────────────────────────────────────────────────────────
+function initDates() {
+  const t = new Date(), p = new Date(t);
+  p.setDate(t.getDate() + 90);
+  document.getElementById('inp-from').value = t.toISOString().slice(0,10);
+  document.getElementById('inp-to').value   = p.toISOString().slice(0,10);
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+function startSearch() {
+  const kwList = [...selectedKw, ...customKws];
+  if (kwList.length === 0) { alert('Select at least one keyword.'); return; }
+  if (selectedPortals.size === 0) { alert('Select at least one portal.'); return; }
+
+  if (ws) ws.close();
+  allResults = []; seenUrls.clear(); dupeCount = 0;
+  kwDone = 0; portalsDone = 0; totalKw = kwList.length;
+  activeFilter = 'all'; filterChipsAdded.clear();
+
+  document.getElementById('results-body').innerHTML = '';
+  document.getElementById('stat-total').textContent = '0';
+  document.getElementById('stat-kw').textContent = '0';
+  document.getElementById('stat-portals').textContent = '0';
+  document.getElementById('stat-dupes').textContent = '0';
+  document.getElementById('results-wrap').classList.add('hidden');
+  document.getElementById('empty-state').classList.add('hidden');
+  document.getElementById('captcha-banner').classList.add('hidden');
+  document.getElementById('stats-bar').classList.remove('hidden');
+  document.getElementById('progress-card').classList.remove('hidden');
+  rebuildFilterBar();
+  document.getElementById('kw-progress').innerHTML = '';
+  document.getElementById('btn-search').disabled = true;
+  setStatus(`<span class="spin">⚙</span> Searching ${kwList.length} keywords across ${selectedPortals.size} portals…`);
+  setProgress(0);
+
+  ws = new WebSocket(`ws://${location.hostname}:8002/ws/search`);
+  ws.onopen = () => ws.send(JSON.stringify({
+    keywords:  kwList,
+    date_from: document.getElementById('inp-from').value,
+    date_to:   document.getElementById('inp-to').value,
+    portals:   [...selectedPortals],
+  }));
+  ws.onmessage = e => handleMsg(JSON.parse(e.data));
+  ws.onerror   = () => { setStatus('⚠ Connection error'); document.getElementById('btn-search').disabled = false; };
+  ws.onclose   = () => {
+    document.getElementById('btn-search').disabled = false;
+    if (allResults.length === 0) document.getElementById('empty-state').classList.remove('hidden');
+    setStatus(`✓ Done — ${allResults.length} tender${allResults.length!==1?'s':''} found · ${dupeCount} duplicates skipped`);
+    setProgress(100);
+  };
+}
+
+// ── Message handler ───────────────────────────────────────────────────────────
+function handleMsg(msg) {
+  if (msg.type === 'keyword_start') {
+    setStatus(`<span class="spin">⚙</span> [${msg.kw_index}/${msg.kw_total}] Searching: <strong>${esc(msg.keyword)}</strong>`);
+    setProgress(Math.round((msg.kw_index - 1) / msg.kw_total * 95));
+    addKwPill(msg.keyword, 'searching');
+  }
+  else if (msg.type === 'keyword_done') {
+    kwDone++;
+    document.getElementById('stat-kw').textContent = kwDone;
+    updateKwPill(msg.keyword, 'done');
+    setProgress(Math.round(msg.kw_index / msg.kw_total * 95));
+  }
+  else if (msg.type === 'progress') {
+    setStatus(`<span class="spin">⚙</span> [${esc(msg.portal)}] ${esc(msg.message)}`);
+  }
+  else if (msg.type === 'captcha') {
+    document.getElementById('captcha-msg').textContent = `[${msg.portal}] ${msg.message}`;
+    document.getElementById('captcha-banner').classList.remove('hidden');
+  }
+  else if (msg.type === 'error') {
+    setStatus(`⚠ [${esc(msg.portal)}] ${esc(msg.message)}`);
+  }
+  else if (msg.type === 'done') {
+    portalsDone++;
+    document.getElementById('stat-portals').textContent = portalsDone;
+    document.getElementById('captcha-banner').classList.add('hidden');
+  }
+  else if (msg.type === 'result') {
+    const t = msg.tender;
+    // Global dedup by URL
+    const key = t.url || (t.ref_no + t.portal);
+    if (seenUrls.has(key)) {
+      dupeCount++;
+      document.getElementById('stat-dupes').textContent = dupeCount;
+      return;
+    }
+    seenUrls.add(key);
+    allResults.push(t);
+    document.getElementById('stat-total').textContent = allResults.length;
+    document.getElementById('results-wrap').classList.remove('hidden');
+    appendRow(t);
+    addFilterChip(t.portal);
+    addFilterChip('kw:' + t.keyword, t.keyword);
+  }
+  else if (msg.type === 'all_done') {
+    setProgress(100);
+  }
+}
+
+// ── Keyword progress pills ────────────────────────────────────────────────────
+const kwPills = {};
+function addKwPill(kw, state) {
+  const wrap = document.getElementById('kw-progress');
+  const span = document.createElement('span');
+  span.className = 'text-xs px-2 py-0.5 rounded-full border font-medium ' + pillClass(state);
+  span.id = `kwpill-${kw.replace(/\s+/g,'_')}`;
+  span.textContent = kw;
+  wrap.appendChild(span);
+  kwPills[kw] = span.id;
+}
+function updateKwPill(kw, state) {
+  const id = kwPills[kw];
+  if (!id) return;
+  const el = document.getElementById(id);
+  if (el) el.className = 'text-xs px-2 py-0.5 rounded-full border font-medium ' + pillClass(state);
+}
+function pillClass(state) {
+  if (state === 'searching') return 'bg-blue-100 text-blue-700 border-blue-200';
+  if (state === 'done')      return 'bg-green-100 text-green-700 border-green-200';
+  return 'bg-slate-100 text-slate-500 border-slate-200';
+}
+
+// ── Table row ─────────────────────────────────────────────────────────────────
+const PORTAL_COLOR = {
+  CPPP:'bg-blue-100 text-blue-700',GeM:'bg-emerald-100 text-emerald-700',
+  'Tender Tiger':'bg-orange-100 text-orange-700',
+};
+function appendRow(t) {
+  const tbody = document.getElementById('results-body');
+  const tr = document.createElement('tr');
+  tr.className = 'fade-in border-t border-slate-100 hover:bg-slate-50';
+  tr.dataset.portal  = t.portal;
+  tr.dataset.keyword = t.keyword || '';
+  if (activeFilter !== 'all' && !matchesFilter(tr)) tr.classList.add('hidden');
+
+  const pc = PORTAL_COLOR[t.portal] || 'bg-slate-100 text-slate-600';
+  tr.innerHTML = `
+    <td class="px-4 py-3 font-medium leading-snug max-w-xs">
+      <a href="${esc(t.url)}" target="_blank" rel="noopener"
+         class="hover:text-blue-600 hover:underline">${esc(t.title)}</a>
+    </td>
+    <td class="px-4 py-3 whitespace-nowrap">
+      <span class="text-xs font-bold px-2 py-0.5 rounded-full ${pc}">${esc(t.portal)}</span>
+    </td>
+    <td class="px-4 py-3 hidden lg:table-cell">
+      <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${esc(t.keyword||'')}</span>
+    </td>
+    <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${esc(t.start_date||'—')}</td>
+    <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">${esc(t.end_date||'—')}</td>
+    <td class="px-4 py-3">
+      <a href="${esc(t.url)}" target="_blank" rel="noopener"
+         class="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-lg font-semibold">View →</a>
+    </td>`;
+  tbody.appendChild(tr);
+}
+
+// ── Filter ────────────────────────────────────────────────────────────────────
+function rebuildFilterBar() {
+  const bar = document.getElementById('filter-bar');
+  bar.innerHTML = `
+    <span class="text-xs font-semibold text-slate-400">Filter:</span>
+    <button id="f-all" class="filter-btn active text-xs px-3 py-1 rounded-full border font-medium" onclick="setFilter('all','f-all')">All</button>`;
+  bar.classList.add('hidden');
+}
+function addFilterChip(key, label) {
+  if (filterChipsAdded.has(key)) return;
+  filterChipsAdded.add(key);
+  const bar = document.getElementById('filter-bar');
+  bar.classList.remove('hidden');
+  const btn = document.createElement('button');
+  btn.id = `f-${key.replace(/[^a-z0-9]/gi,'_')}`;
+  btn.className = 'filter-btn text-xs px-3 py-1 rounded-full border font-medium';
+  btn.textContent = label || key;
+  btn.onclick = () => setFilter(key, btn.id);
+  bar.appendChild(btn);
+}
+function setFilter(key, btnId) {
+  activeFilter = key;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  const el = document.getElementById(btnId);
+  if (el) el.classList.add('active');
+  document.querySelectorAll('#results-body tr').forEach(r => {
+    r.classList.toggle('hidden', !matchesFilter(r));
+  });
+}
+function matchesFilter(row) {
+  if (activeFilter === 'all') return true;
+  if (activeFilter.startsWith('kw:')) return row.dataset.keyword === activeFilter.slice(3);
+  return row.dataset.portal === activeFilter;
+}
+
+// ── Progress ──────────────────────────────────────────────────────────────────
+function setProgress(pct) {
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('pct-label').textContent = pct + '%';
+}
+function setStatus(html) { document.getElementById('status-text').innerHTML = html; }
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+initDates();
+loadData();
+</script>
+</body>
+</html>

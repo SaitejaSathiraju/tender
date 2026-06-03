@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# Uploads & user data
+backend/uploads/
+backend_gpu/uploads/
+crawler/uploads/
+logs/
+*.log
+
+# Model cache (Docling downloads these automatically)
+.cache/
+*.onnx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Secrets
+.env
+*.env
